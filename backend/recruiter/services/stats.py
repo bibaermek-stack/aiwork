@@ -93,6 +93,17 @@ def pending_tasks(s: Session, limit: int = 100) -> list[dict[str, object]]:
     for c in s.scalars(select(Candidate).where(Candidate.registration_status == "CLAIMED_BY_CANDIDATE", Candidate.status != CandidateStatus.REGISTERED.value)):
         items.append({"type": "verify_registration", "priority": 3, "candidate_id": c.candidate_id,
                       "title": f"Verify registration claimed by {c.full_name or c.candidate_id}", "created_at": c.updated_at})
+    active_report = select(Outbox.candidate_id).where(
+        Outbox.kind == "SUPERVISOR_REPORT",
+        Outbox.state.not_in([OutboxState.BLOCKED.value, OutboxState.REJECTED.value, OutboxState.CANCELLED.value,
+                             OutboxState.DRY_RUN_SENT.value]))
+    for c in s.scalars(select(Candidate).where(
+        Candidate.status == CandidateStatus.REGISTERED.value, Candidate.supervisor_notified.is_(False),
+        Candidate.candidate_id.not_in(active_report),
+    )):
+        items.append({"type": "report_missing", "priority": 2, "candidate_id": c.candidate_id,
+                      "title": f"{c.full_name or c.candidate_id} is registered but no supervisor report is in progress: "
+                               "check the supervisor list, then press 'prepare report'", "created_at": c.updated_at})
     for o in s.scalars(select(Outbox).where(Outbox.state == OutboxState.FAILED.value)):
         items.append({"type": "failed_message", "priority": 4, "outbox_id": o.id, "title": f"Message #{o.id} failed: {o.last_error}", "created_at": o.updated_at})
     for g in kb.open_gaps(s, 20):

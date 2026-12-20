@@ -293,7 +293,7 @@ def test_supervisor_report_only_after_human_confirmation_and_only_once(app):
         pipeline.resolve_review(s, cand, pipeline.S.CONTACTED, OP, "ok")
         pipeline.confirm_registration(s, cand, OP)
     [oid] = ra.report_registered()
-    assert ra.report_registered() == [oid] or True
+    assert ra.report_registered() == []  # the row exists already: never a second report about the same courier
     reports = [o for o in outbox_rows(app) if o.kind == "SUPERVISOR_REPORT"]
     assert len(reports) == 1
     r = reports[0]
@@ -306,6 +306,41 @@ def test_supervisor_report_only_after_human_confirmation_and_only_once(app):
     after = cand_by_kid(app)
     assert after.notified and after.status == "SUPERVISOR_NOTIFIED"
     assert RegistrationAgent(app).report_registered() == []  # never twice
+
+
+def test_blocked_report_does_not_respawn_and_is_surfaced_as_pending_task(app):
+    """No supervisor configured -> nothing is created in a loop; a human gets a visible pending task and an alert."""
+    from recruiter.services import pipeline, stats
+
+    app.settings.supervisor_phones = ""
+    c = _ready_candidate(app)
+    with app.db.session() as s:
+        cand = s.get(Candidate, c.id)
+        pipeline.resolve_review(s, cand, pipeline.S.CONTACTED, OP, "ok")
+        pipeline.confirm_registration(s, cand, OP)
+    ra = RegistrationAgent(app)
+    assert ra.report_registered() == [] and ra.report_registered() == []
+    assert not [o for o in outbox_rows(app) if o.kind == "SUPERVISOR_REPORT"]
+    with app.db.session() as s:
+        assert any(i["type"] == "report_missing" for i in stats.pending_tasks(s))
+
+
+def test_prepare_report_previews_without_storing_until_confirmed_and_is_idempotent_after(app):
+    from recruiter.services import pipeline
+
+    c = _ready_candidate(app)
+    ra = RegistrationAgent(app)
+    d = ra.prepare_report(c.id)
+    assert d.state == "BLOCKED" and d.id is None and "REGISTRATION_NOT_CONFIRMED" in d.risk_flags
+    assert not [o for o in outbox_rows(app) if o.kind == "SUPERVISOR_REPORT"]
+    with app.db.session() as s:
+        cand = s.get(Candidate, c.id)
+        pipeline.resolve_review(s, cand, pipeline.S.CONTACTED, OP, "ok")
+        pipeline.confirm_registration(s, cand, OP)
+    first = ra.prepare_report(c.id)
+    again = ra.prepare_report(c.id)
+    assert first.id and first.id == again.id
+    assert len([o for o in outbox_rows(app) if o.kind == "SUPERVISOR_REPORT"]) == 1
 
 
 def test_automatic_mode_sends_report_without_approval(app):
