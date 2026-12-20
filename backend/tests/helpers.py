@@ -62,3 +62,55 @@ def register(app: AppContext, cid: str) -> None:
         if c.status == CandidateStatus.NEW.value:
             pipeline.transition(s, c, CandidateStatus.CONTACTED, OP)
         pipeline.confirm_registration(s, c, OP)
+
+
+# ------------------------------------------------------------------------------------------ Stage 4 helpers
+import uuid  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from sqlalchemy import select  # noqa: E402
+
+from recruiter.enums import KBCategory  # noqa: E402
+from recruiter.integrations.base import InboundEvent  # noqa: E402
+from recruiter.kb import service as kb_svc  # noqa: E402
+from recruiter.models import Candidate, Outbox  # noqa: E402
+from recruiter.services import ingest  # noqa: E402
+
+SLOTS = {"days": [1, 2, 3, 4, 5, 6, 7], "times": ["10:00", "15:00", "17:00"], "location": "Офис, ул. Тестовая 1",
+         "horizon_days": 7, "capacity": 3, "max_offers": 3, "min_lead_hours": 1}
+
+
+def inbound(app: AppContext, text: str, *, kid: str = "K1", ext: str | None = None, name: str | None = None,
+            phone: str | None = None):
+    ev = InboundEvent(external_id=ext or f"ev-{uuid.uuid4().hex[:8]}", text=text, kaspi_candidate_id=kid, name=name, phone=phone)
+    return ingest.ingest_events(app, [ev])
+
+
+def outbox_rows(app: AppContext, candidate_id: str | None = None) -> list[SimpleNamespace]:
+    with app.db.session() as s:
+        q = select(Outbox).order_by(Outbox.id)
+        if candidate_id:
+            q = q.where(Outbox.candidate_id == candidate_id)
+        return [SimpleNamespace(id=o.id, kind=o.kind, state=o.state, body=o.body, flags=list(o.risk_flags or []),
+                                confidence=o.confidence, channel=o.channel, recipient=o.recipient, error=o.last_error)
+                for o in s.scalars(q)]
+
+
+def cand_by_kid(app: AppContext, kid: str = "K1") -> SimpleNamespace:
+    with app.db.session() as s:
+        c = s.scalar(select(Candidate).where(Candidate.kaspi_external_id == kid))
+        assert c is not None, f"candidate {kid} not found"
+        return SimpleNamespace(id=c.candidate_id, status=c.status, name=c.full_name, city=c.city, vehicle=c.vehicle_type,
+                               lang=c.language, state=dict(c.dialog_state or {}), reg_status=c.registration_status,
+                               notified=c.supervisor_notified, review=c.needs_human_reason, followups=c.followup_count,
+                               interview_status=c.interview_status)
+
+
+def add_kb(app: AppContext, title: str, answer: str, *, category: KBCategory = KBCategory.FAQ, keywords: str = "",
+           language: str = "ru", volatile: bool = False, verify: bool = True) -> int:
+    with app.db.session() as s:
+        e = kb_svc.create_entry(s, OP, category=category, title=title, answer=answer, language=language,
+                                keywords=keywords, volatile=volatile)
+        if verify:
+            kb_svc.verify(s, e.id, OP)
+        return e.id

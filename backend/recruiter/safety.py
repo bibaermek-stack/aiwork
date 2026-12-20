@@ -225,19 +225,28 @@ _RU_CYR_WORDS = {
 
 
 def detect_language(text: str, previous: str | None = None) -> str:
-    """Return 'kk', 'ru' or 'unknown'. Sticky: keeps `previous` when the signal is weak."""
+    """Return 'kk', 'ru' or 'unknown'. Sticky: keeps `previous` when the signal is weak.
+
+    Kazakh letters inside a CAPITALISED word are ignored: a Russian-writing person with a Kazakh surname
+    ("Меня зовут Данияр Серіков") must not flip the conversation into Kazakh.
+    """
     if not text or not text.strip():
         return previous or "unknown"
-    if any(ch in _KK_LETTERS for ch in text):
-        return "kk"
-    words = re.findall(r"[a-zA-Zа-яА-ЯёЁәғқңөұүһіӘҒҚҢӨҰҮҺІ]+", text.lower())
+    words_orig = re.findall(r"[a-zA-Zа-яА-ЯёЁәғқңөұүһіӘҒҚҢӨҰҮҺІ]+", text)
+    words = [w.lower() for w in words_orig]
     kk = sum(w in _KK_CYR_WORDS or w in _KK_LATIN_WORDS for w in words)
     ru = sum(w in _RU_CYR_WORDS or w in _RU_LATIN_WORDS for w in words)
-    if kk > ru:
+    letter_kk = sum(1 for w in words_orig if any(ch in _KK_LETTERS for ch in w) and not w[0].isupper())
+    if len(words_orig) == 1 and any(ch in _KK_LETTERS for ch in words_orig[0]):
+        letter_kk = max(letter_kk, 1)  # a lone capitalised word like "Қазақша": no name context to hide in
+    score_kk = kk + 0.6 * letter_kk
+    if score_kk > ru:
+        if previous == "ru" and score_kk < 1 and ru == 0:
+            return "ru"  # a single weak hint must not override an established language
         return "kk"
-    if ru > kk:
+    if ru > score_kk:
         return "ru"
     cyr = sum("а" <= w[0] <= "я" or w[0] == "ё" for w in words if w)
-    if cyr and not kk:
+    if cyr and not score_kk:
         return previous if previous in ("kk", "ru") else "ru"
     return previous or "unknown"

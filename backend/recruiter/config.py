@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     followup_after_hours: float = 20.0
     followup_max: int = 2
     kb_min_score: float = 0.34  # below this retrieval score a KB hit is not used as an answer
-    auto_confidence: float = 0.75
+    auto_confidence: float = 0.6  # calibrated on tests/test_kb_calibration.py: irrelevant queries score < 0.4
     registration_requires_interview: bool = False
 
     # ---- LLM ----

@@ -31,6 +31,7 @@ DEFAULT_AUTO_KINDS: dict[str, list[str]] = {
         OutboxKind.REGISTRATION_HELP.value,
         OutboxKind.SAFETY_NOTICE.value,
         OutboxKind.ESCALATION_ACK.value,
+        OutboxKind.CLOSING.value,
     ],
     Mode.AUTO.value: [
         OutboxKind.GREETING_ASK_INFO.value,
@@ -45,6 +46,7 @@ DEFAULT_AUTO_KINDS: dict[str, list[str]] = {
         OutboxKind.FOLLOW_UP.value,
         OutboxKind.SAFETY_NOTICE.value,
         OutboxKind.ESCALATION_ACK.value,
+        OutboxKind.CLOSING.value,
         OutboxKind.SUPERVISOR_REPORT.value,
         OutboxKind.OPERATOR_ALERT.value,
     ],
@@ -149,3 +151,17 @@ class RuntimeSettings:
             raise PermissionError("Only a human operator can change interview availability")
         put(session, K_INTERVIEW_SLOTS, cfg)
         audit(session, actor, "interview_slots.set", "setting", K_INTERVIEW_SLOTS, cfg=cfg)
+
+    # ---- registration link: only a supervisor-confirmed link may ever be sent to candidates ----
+    def registration_link(self, session: Session) -> str | None:
+        data = get(session, K_REG_LINK_APPROVED)
+        return data.get("url") if isinstance(data, dict) and data.get("url") else None
+
+    def set_registration_link(self, session: Session, url: str, actor: Actor, confirmed_by: str = "") -> None:
+        if not actor.is_human:
+            raise PermissionError("Only a human operator can set the registration link")
+        url = url.strip()
+        if not url.lower().startswith("https://"):
+            raise ValueError("Registration link must be an https:// URL")
+        put(session, K_REG_LINK_APPROVED, {"url": url, "confirmed_by": confirmed_by or actor.name})
+        audit(session, actor, "registration_link.set", "setting", K_REG_LINK_APPROVED, confirmed_by=confirmed_by or actor.name)

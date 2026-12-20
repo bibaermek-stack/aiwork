@@ -38,7 +38,7 @@ from ..enums import (
 from ..integrations.base import SendOutcome
 from ..models import Candidate, Outbox, utcnow
 from ..safety import normalize_phone
-from . import alerts, pipeline
+from . import alerts, interviews, pipeline
 from . import outbox as outbox_svc
 from .audit import audit
 from .messages import record_outbound
@@ -176,6 +176,9 @@ def apply_sent_effects(session: Session, row: Outbox, actor: Actor, now: datetim
         record_outbound(session, cand, text=row.body, channel=Channel(row.channel), outbox_id=row.id)
         if cand.status == CandidateStatus.NEW.value:
             pipeline.transition(session, cand, CandidateStatus.CONTACTED, actor, "first message sent")
+        if kind == OutboxKind.INTERVIEW_CONFIRMATION:
+            # the interview exists only once its confirmation really went out
+            interviews.confirm_pending(session, cand, actor)
         if kind == OutboxKind.REGISTRATION_LINK:
             if cand.registration_status == RegistrationStatus.NOT_STARTED.value:
                 cand.registration_status = RegistrationStatus.LINK_SENT.value
