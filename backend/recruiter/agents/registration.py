@@ -104,6 +104,7 @@ class RegistrationAgent:
 
         * not confirmed by a human -> nothing is stored; a BLOCKED preview is returned (and audited);
         * a report already queued/sent -> that one is returned (never a second report about the same courier);
+        * no supervisor configured -> nothing is stored; a BLOCKED preview (NO_SUPERVISOR) is returned;
         * earlier attempts that died (BLOCKED/REJECTED/CANCELLED/dry-run) -> a fresh attempt is created.
         """
         with self.app.db.session() as s:
@@ -121,6 +122,11 @@ class RegistrationAgent:
             if live:
                 r = live[-1]
                 return ReportDraft(r.id, r.state, r.recipient, r.body, list(r.risk_flags or []), r.decision_reason)
+            if not recipient:
+                # No allowlisted supervisor for this city: storing a BLOCKED row on every click would only pile up dead rows.
+                audit(s, ACTOR, "report.prepare_blocked", "candidate", cand.candidate_id, reason="no supervisor configured")
+                return ReportDraft(None, "BLOCKED", None, body, ["NO_SUPERVISOR"],
+                                   "No supervisor phone is configured for this city (Settings -> Supervisors); nothing was stored.")
             key = f"report:{cand.candidate_id}" if not rows else f"report:{cand.candidate_id}:{len(rows) + 1}"
             row = submit_message(
                 self.app, s, kind=OutboxKind.SUPERVISOR_REPORT, body=body, idempotency_key=key, actor=ACTOR,

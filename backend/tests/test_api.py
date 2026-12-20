@@ -199,3 +199,28 @@ def test_webhook_is_closed_without_app_secret(tmp_path):
     body = b"{}"
     assert c.post("/webhooks/whatsapp", content=body, headers={"X-Hub-Signature-256": _sig(body, "")}).status_code == 403
     app.db.dispose()
+
+
+def test_operator_name_may_be_non_ascii_percent_encoded(client):
+    """The dashboard sends the operator name percent-encoded (browsers reject non-Latin-1 header values)."""
+    from urllib.parse import quote
+
+    h = {**H, "X-Operator": quote("Нұрлан Сәрсенов")}
+    assert client.post("/api/supervisors", headers=h, json={"name": "Тест", "phone": "+77015550000"}).status_code == 200
+    audit = client.get("/api/activity?limit=5", headers=H).json()
+    assert any(a["actor"] == "human:Нұрлан Сәрсенов" for a in audit)
+
+
+def test_prepare_report_endpoint_is_preview_until_human_confirms_then_idempotent(client, ctx):
+    from .helpers import make_candidate, register
+
+    cid = make_candidate(ctx, "Айдос Нуров", "Астана")
+    r = client.post(f"/api/candidates/{cid}/prepare-report", headers=H).json()
+    assert r["state"] == "BLOCKED" and r["outbox_id"] is None and "REGISTRATION_NOT_CONFIRMED" in r["risk_flags"]
+    register(ctx, cid)
+    a = client.post(f"/api/candidates/{cid}/prepare-report", headers=H).json()
+    b = client.post(f"/api/candidates/{cid}/prepare-report", headers=H).json()
+    assert a["outbox_id"] and a["outbox_id"] == b["outbox_id"] and a["state"] == "PENDING_APPROVAL"
+    assert a["body"] == "Зарегистрирован курьер ✅\n\nФИО: Айдос Нуров\n\nГород: Астана"
+    assert "***" in a["recipient"]
+    assert client.post("/api/candidates/nope/prepare-report", headers=H).status_code == 404

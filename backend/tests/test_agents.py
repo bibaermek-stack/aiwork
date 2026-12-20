@@ -343,6 +343,26 @@ def test_prepare_report_previews_without_storing_until_confirmed_and_is_idempote
     assert len([o for o in outbox_rows(app) if o.kind == "SUPERVISOR_REPORT"]) == 1
 
 
+def test_prepare_report_without_supervisor_is_preview_only_and_does_not_pile_up_rows(app):
+    from recruiter.services import pipeline
+
+    app.settings.supervisor_phones = ""
+    c = _ready_candidate(app)
+    with app.db.session() as s:
+        cand = s.get(Candidate, c.id)
+        pipeline.resolve_review(s, cand, pipeline.S.CONTACTED, OP, "ok")
+        pipeline.confirm_registration(s, cand, OP)
+    ra = RegistrationAgent(app)
+    for _ in range(3):  # a human clicking "prepare report" repeatedly must not create a dead row each time
+        d = ra.prepare_report(c.id)
+        assert d.id is None and d.state == "BLOCKED" and d.risk_flags == ["NO_SUPERVISOR"] and d.recipient is None
+        assert d.body.startswith("Зарегистрирован курьер ✅")
+    assert not [o for o in outbox_rows(app) if o.kind == "SUPERVISOR_REPORT"]
+    app.settings.supervisor_phones = SUPERVISOR  # the operator adds a supervisor -> the next click creates the one real row
+    first = ra.prepare_report(c.id)
+    assert first.id and first.state == "PENDING_APPROVAL" and ra.prepare_report(c.id).id == first.id
+
+
 def test_automatic_mode_sends_report_without_approval(app):
     from recruiter.services import pipeline
 

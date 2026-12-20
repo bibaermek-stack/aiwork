@@ -13,6 +13,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -212,7 +213,9 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
             raise HTTPException(401, "Invalid or missing API token", headers={"WWW-Authenticate": "Bearer"})
 
     def who(x_operator: str | None = Header(None)) -> Actor:
-        name = NAME_RE.sub("", (x_operator or "operator"))[:40].strip() or "operator"
+        # Browsers can only send Latin-1 header values, so the dashboard percent-encodes the name (e.g. Кирилл/Қазақша).
+        raw = unquote(x_operator[:300]) if x_operator else "operator"
+        name = NAME_RE.sub("", raw)[:40].strip() or "operator"
         return operator(name)
 
     deps = [Depends(auth)]
@@ -337,6 +340,14 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
             out = ops.candidate_view(c)
         RegistrationAgent(ctx).report_registered()
         return out
+
+    @api.post("/api/candidates/{cid}/prepare-report", dependencies=deps)
+    @wrap
+    def prepare_report(cid: str) -> dict[str, Any]:
+        """(Re)draft the supervisor report for one courier. Without a human-confirmed registration it is only a BLOCKED preview."""
+        d = RegistrationAgent(ctx).prepare_report(cid)
+        return {"outbox_id": d.id, "state": d.state, "recipient": ops.mask_phone(d.recipient), "body": d.body,
+                "risk_flags": d.risk_flags, "decision_reason": d.decision_reason}
 
     @api.post("/api/candidates/{cid}/attendance", dependencies=deps)
     @wrap
