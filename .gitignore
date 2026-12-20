@@ -1,0 +1,36 @@
+# secrets / local state — NEVER commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# runtime data (personal data of candidates!)
+data/*
+!data/.gitkeep
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# node
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# editor / os
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
