@@ -164,7 +164,8 @@ def refresh_duplicate_flags(session: Session, cand: Candidate) -> list[Duplicate
     ).all()
     created: list[DuplicateFlag] = []
     for other in rows:
-        assert other.name_key
+        if not other.name_key:
+            continue
         score = 1.0 if other.name_key == cand.name_key else SequenceMatcher(None, cand.name_key, other.name_key).ratio()
         if score < NAME_SIMILARITY_FLAG:
             continue

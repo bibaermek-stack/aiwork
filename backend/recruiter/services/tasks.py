@@ -87,7 +87,8 @@ def fail(session: Session, task_id: int, error: str, *, retry: bool = True) -> T
     task.locked_by = None
     if retry and task.attempts < task.max_attempts:
         delay = min(BACKOFF_MAX, BACKOFF_BASE * (2 ** (task.attempts - 1)))
-        delay *= 1 + random.uniform(0, 0.25)  # jitter
+        # Retry jitter only; not a security-sensitive random value.
+        delay *= 1 + random.uniform(0, 0.25)  # nosec B311
         task.state = TaskState.FAILED.value
         task.run_at = utcnow() + timedelta(seconds=delay)
     else:

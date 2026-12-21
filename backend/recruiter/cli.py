@@ -30,12 +30,17 @@ CLI_ACTOR = operator("cli")
 _RETENTION_STATUSES = {CandidateStatus.CLOSED.value, CandidateStatus.SUPERVISOR_NOTIFIED.value}
 
 
+_OPENED: list = []  # apps built by this invocation, released in main()
+
+
 def _app():
     from .app import build_app
 
     cfg = get_settings()
     configure_logging(cfg.log_level, cfg.data_dir / "logs")
-    return build_app(cfg)
+    app = build_app(cfg)
+    _OPENED.append(app)
+    return app
 
 
 def _print(obj: object) -> None:
@@ -241,11 +246,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    opened_before = len(_OPENED)
     try:
         return int(args.func(args) or 0)
     except (ValueError, LookupError, PermissionError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    finally:
+        while len(_OPENED) > opened_before:  # only what THIS call opened (a caller may hold apps of its own)
+            _OPENED.pop().db.dispose()
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -186,7 +186,8 @@ def recover_stuck_sending(session: Session, stale_seconds: int) -> list[int]:
     )
     for oid in ids:
         row = session.get(Outbox, oid)
-        assert row is not None
+        if row is None:  # deleted concurrently
+            continue
         row.state = OutboxState.UNKNOWN.value
         row.last_error = "Interrupted while sending; delivery status unknown. Check manually before retrying."
         audit(session, "system", "outbox.unknown", "outbox", oid, reason="stuck in SENDING")

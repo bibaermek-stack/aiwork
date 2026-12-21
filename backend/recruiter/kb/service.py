@@ -252,7 +252,7 @@ def stats(session: Session) -> dict[str, int]:
 
 
 def _qkey(question: str) -> str:
-    return hashlib.sha1(normalize(question).encode("utf-8")).hexdigest()[:40]
+    return hashlib.sha1(normalize(question).encode("utf-8"), usedforsecurity=False).hexdigest()[:40]
 
 
 def record_gap(session: Session, question: str, language: str | None = None) -> KnowledgeGap:

@@ -37,6 +37,7 @@ from .enums import (
     OutboxKind,
     SystemState,
 )
+from .http_limits import BodyLimitMiddleware
 from .integrations.whatsapp import parse_webhook, verify_signature
 from .kb import seed as kb_seed
 from .kb import service as kb
@@ -190,6 +191,7 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
 
     api = FastAPI(title="Courier Recruiting Agent", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
     api.state.ctx = ctx
+    api.add_middleware(BodyLimitMiddleware, default_max=cfg.max_request_bytes, overrides={"/api/kb/import-file": 32_000_000})
     api.add_middleware(
         CORSMiddleware, allow_origins=cfg.cors_origin_list, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Operator"], allow_credentials=False,

@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     backup_interval_hours: float = 6.0
 
     # ---- API / dashboard ----
+    max_request_bytes: int = 1_000_000  # request-body cap (the WhatsApp-export upload has its own, larger cap)
     api_token: str = ""  # REQUIRED for the HTTP API unless allow_insecure_no_auth=true (dev only)
     allow_insecure_no_auth: bool = False
     api_host: str = "127.0.0.1"

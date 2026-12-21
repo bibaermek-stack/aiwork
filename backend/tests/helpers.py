@@ -40,9 +40,13 @@ def make_settings(tmp_path: Path, **over: object) -> Settings:
     return Settings(_env_file=None, **base)  # type: ignore[arg-type]
 
 
+CREATED_DBS: list[Database] = []  # disposed after every test by the autouse fixture in conftest.py
+
+
 def make_app(tmp_path: Path, wa: object | None = None, **over: object) -> AppContext:
     cfg = make_settings(tmp_path, **over)
     db = Database(cfg.database_url)
+    CREATED_DBS.append(db)
     return build_app(
         cfg, db=db, kaspi=MockKaspiAdapter(), whatsapp=wa or MockWhatsApp(), llm=LLMRouter(cfg, providers={})
     )

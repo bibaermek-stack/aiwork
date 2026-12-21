@@ -175,7 +175,7 @@ def _classify(text: str) -> KBCategory:
 
 def _fingerprint(text: str) -> str:
     norm = re.sub(r"\W+", " ", text.casefold()).strip()
-    return hashlib.sha1(norm.encode("utf-8")).hexdigest()[:20]
+    return hashlib.sha1(norm.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
 
 
 def extract_candidates(

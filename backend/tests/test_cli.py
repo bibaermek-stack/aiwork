@@ -27,6 +27,8 @@ def env(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     get_settings.cache_clear()
     yield tmp_path
+    while cli._OPENED:  # apps the test itself opened through cli._app() to inspect the database
+        cli._OPENED.pop().db.dispose()
     get_settings.cache_clear()
 
 
