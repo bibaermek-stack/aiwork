@@ -1,0 +1,62 @@
+# Kaspi Работа -> WhatsApp AI Recruitment Agent
+#
+#   cp .env.example .env          # API_TOKEN міндетті: docker compose run --rm api recruiter gen-token
+#   docker compose up -d --build  # dashboard: http://127.0.0.1:8000
+#
+# Қауіпсіздік: порт тек хост машинаның 127.0.0.1 интерфейсінде жарияланады (интернетке ашылмайды).
+# Сыртқа шығару қажет болса — алдына TLS reverse proxy + аутентификация қойыңыз.
+# `.env` суретке КІРМЕЙДІ (.dockerignore), контейнерге тек env_file арқылы беріледі.
+
+x-app: &app
+  build: .
+  image: recruiter-agent:local
+  env_file:
+    - path: .env
+      required: false          # .env жоқ болса API_TOKEN бос болып, API қауіпсіз түрде іске қосылмайды
+  environment:
+    DATA_DIR: /data
+    BACKUP_DIR: /data/backups
+    DATABASE_URL: sqlite:////data/recruiter.db
+    API_HOST: 0.0.0.0           # контейнер ішінде; хостқа тек 127.0.0.1 арқылы шығады (төменде)
+  volumes:
+    - recruiter-data:/data      # аталған том (SQLite WAL үшін; Windows bind-mount ұсынылмайды)
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  api:
+    <<: *app
+    command: ["recruiter", "serve", "--host", "0.0.0.0", "--i-know-it-is-exposed"]
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+
+  worker:
+    <<: *app
+    command: ["recruiter", "worker"]
+    depends_on:
+      api:
+        condition: service_healthy   # кестелерді API бірінші жасайды — жарыс жоқ
+    healthcheck:
+      test: ["CMD", "recruiter", "health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  # Қосымша: жергілікті LLM (кандидат деректері сыртқа шықпайды).
+  #   docker compose --profile ollama up -d
+  #   .env: LLM_PROVIDER_CHAIN=ollama,rule_based  және  OLLAMA_BASE_URL=http://ollama:11434/v1
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    expose:
+      - "11434"
+    restart: unless-stopped
+
+volumes:
+  recruiter-data:
+  ollama-models:

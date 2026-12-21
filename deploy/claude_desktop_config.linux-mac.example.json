@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "courier-recruiting-agent": {
+      "command": "/ABSOLUTE/PATH/TO/aiwork/.venv/bin/recruiter-mcp",
+      "args": [],
+      "env": {
+        "RECRUITER_ENV_FILE": "/ABSOLUTE/PATH/TO/aiwork/.env"
+      }
+    }
+  }
+}

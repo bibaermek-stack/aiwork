@@ -92,7 +92,7 @@
 
 ## 6. Лицензия тексеру (қолданылған тәуелділіктер)
 
-Төмендегі пакеттер PyPI/npm-нан орнатылды; лицензияларын `pip-licenses`/`license-checker` арқылы `docs/LICENSES.md`-ге жазамыз (Этап 8). Негізгілері: FastAPI (MIT), SQLAlchemy (MIT), Pydantic (MIT), httpx (BSD), uvicorn (BSD), anthropic SDK (MIT), mcp SDK (MIT), React (MIT), Vite (MIT), Tailwind (MIT) — барлығы коммерциялық пайдалануға рұқсат. **Бұл заңгерлік кеңес емес.**
+Нақты орнатылған пакеттердің лицензиялары метадеректерден оқылып, `docs/LICENSES.md`-те кесте түрінде берілген. Негізгілері: FastAPI, SQLAlchemy, Pydantic, mcp SDK, React, Vite, Tailwind — MIT; uvicorn, httpx — BSD-3-Clause; anthropic SDK, tzdata, TypeScript — Apache-2.0. Тек PostgreSQL опциясының драйвері `psycopg` LGPL-3.0 (әдепкі орнатуға кірмейді). **Бұл заңгерлік кеңес емес.**
 
 ## 7. Көздер
 

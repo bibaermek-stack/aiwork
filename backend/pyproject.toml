@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.1"]
-dev = ["pytest>=8", "pytest-cov", "ruff"]
+dev = ["pytest>=8", "pytest-cov", "ruff", "pyyaml>=6"]
 
 [project.scripts]
 recruiter = "recruiter.cli:main"

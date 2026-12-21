@@ -8,8 +8,8 @@
 
 | Тексеру | Нәтиже |
 |---|---|
-| `pytest` (backend) | **305 тест өтті**, 0 сәтсіз |
-| Coverage (`recruiter/`) | **91 %** (4951 жол, 436 қамтылмаған) |
+| `pytest` (backend) | **313 тест өтті**, 0 сәтсіз (305 — Stage 7; +8 — Stage 8 `test_packaging`) |
+| Coverage (`recruiter/`) | **91 %** (4953 жол, 435 қамтылмаған) |
 | `ruff check recruiter tests scripts` | қате жоқ |
 | `tsc --noEmit` (frontend) | қате жоқ |
 | `npm run build` | сәтті (JS 338 kB / 101 kB gzip) |
@@ -35,6 +35,7 @@
 | Human Approval | `test_agents`, `test_delivery`, `test_api`, `test_mcp`, `test_e2e_api` (REGISTERED, KB verify, outbox approve, emergency-clear, merge, live arming — тек адам) | көп файлда |
 | E2E | `test_worker` (NEW→SUPERVISOR_NOTIFIED), **`test_e2e_api`** (толық жол тек HTTP арқылы, әр қадамның адам актері аудитте), **`test_ui_smoke`** (нақты Chromium: 23 тексеру) | 3 |
 | Security | **`test_security_repo`** (13), **`test_security_http`** (17), `test_kb_policy`, `test_delivery`, `test_api`, `test_mcp` | 30+ |
+| Packaging (Stage 8) | **`test_packaging`** (8): `.env.example` барлық баптауды құжаттайды және артық кілті жоқ, құпиясы жоқ, әдепкілерге тең; `RECRUITER_ENV_FILE` кез келген cwd-ден; compose тек `127.0.0.1`, құпия жоқ, `cap_drop`; Dockerfile/.dockerignore `.env` мен `data`-ны суретке қоспайды; Claude Desktop үлгілерінде кілт жоқ; **нақты `recruiter-mcp` stdio процесі** (басқа cwd, ортақ `.env`) 14 құралды қайтарады | 8 |
 
 `test_security_repo` (репо деңгейіндегі «теріс мүмкіндік» тесттері): `.env`/DB git-ignore және tracked емес;
 құпия-үлгі сканері (Anthropic/OpenRouter/OpenAI/AWS/GitHub/Slack/Meta токендері, private key, меншіктелген құпиялар);
@@ -86,9 +87,9 @@ Stage 7 және алдыңғы кезеңдерде тесттер/нақты �
 - **Нақты Meta WhatsApp Cloud API** — тек `httpx.MockTransport` арқылы; нақты аккаунт, шаблон мақұлдау, жеткізу статустары тексерілмеген.
 - **Нақты LLM провайдерлері** (Claude, OpenRouter, DeepSeek, OpenAI, Ollama) — тек фейк клиент/mock transport; нақты жауап сапасы, баға, тіл (қазақша) сапасы өлшенбеген. API кілті жоқ.
 - **Нақты Kaspi Работа** — ресми API жоқ; `mock` және `manual` адаптерлері ғана. Нақты хабарламалармен жұмыс істеген емес.
-- **Docker** — `docker compose config` ғана жоспарланған; контейнерлер іске қосылып тексерілмеген (daemon расталмаған).
+- **Docker** — тек `docker compose config` (және `--profile ollama`) өтті; **Dockerfile құрастырылмаған, контейнерлер іске қосылмаған** (ортада Docker daemon жоқ: `/var/run/docker.sock` жоқ). Healthcheck, `USER app`, `/data` жазу құқығы практикада тексерілмеген.
 - **Windows** — орнату нұсқаулығы жазылады, бірақ Windows-та орындалып көрілмеген. Орта — Linux.
-- **Claude Desktop / stdio транспорты** — MCP сервері MCP SDK-ның in-memory клиентімен тексерілген (`test_mcp`: құралдар тізімі, шақыру, схема), бірақ stdio процесі ретінде және нақты Claude Desktop-та қосылып көрілмеген.
+- **Нақты Claude Desktop-та MCP** қосылып көрілмеген. Сервер MCP SDK-ның in-memory клиентімен (`test_mcp`) және нақты stdio процесі ретінде SDK клиентімен (`test_packaging`) тексерілген, бірақ Claude Desktop өзі емес.
 - **Frontend unit-тесттері жоқ**; тек `tsc`, build және Playwright smoke (бір сценарий, Chromium ғана, Firefox/Safari/мобильді емес).
 - **Coverage саңылаулары**: `services/alerts.py` 71 %, `services/outbox.py` 78 %, `services/interviews.py` 80 %, supervisor агенті 80 %, `conversation.py` 84 %, `pipeline.py` 84 %, `worker/runner.py` 85 %, `api.py` 88 %. Қамтылмаған жолдар көбіне сирек қате тармақтары.
 - **Жүктеме/өнімділік тесті жоқ** (тек 1200 файлдық crash тесті және 8 параллель жазушы).

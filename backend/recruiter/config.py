@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -144,7 +145,11 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    """Load settings. RECRUITER_ENV_FILE (absolute path) lets the MCP server, API and worker — which may be
+    started from different working directories (e.g. by Claude Desktop) — share ONE private .env, so none of
+    them can silently run with different delivery settings (and no API key has to live in the MCP client config)."""
+    env_file = os.environ.get("RECRUITER_ENV_FILE", "").strip() or ".env"
+    return Settings(_env_file=env_file)
 
 
 # Re-exported for typing convenience

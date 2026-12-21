@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "courier-recruiting-agent": {
+      "command": "C:\\recruiter\\.venv\\Scripts\\recruiter-mcp.exe",
+      "args": [],
+      "env": {
+        "RECRUITER_ENV_FILE": "C:\\recruiter\\.env"
+      }
+    }
+  }
+}
