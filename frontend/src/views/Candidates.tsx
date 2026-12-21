@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { get, post, qs } from "../api";
+import { DeadlineChip } from "../components/DeadlineChip";
 import { CandidateStatusChip } from "../components/StatusChip";
 import { useToast } from "../components/toast";
 import { Button, Card, Empty, Field, Input, Modal, Tabs, Textarea } from "../components/ui";
@@ -59,7 +60,12 @@ export function Candidates({ go, initialStatus }: { go: (to: string) => void; in
                       <div className="text-xs text-fg-faint tabular">{c.phone ?? c.kaspi_external_id ?? c.candidate_id}</div>
                     </td>
                     <td className="px-4 py-2.5 text-fg-muted">{c.city ?? "—"}</td>
-                    <td className="px-4 py-2.5"><CandidateStatusChip status={c.status} /></td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex flex-col items-start gap-1">
+                        <CandidateStatusChip status={c.status} />
+                        {c.reply_deadline && <DeadlineChip d={c.reply_deadline} />}
+                      </div>
+                    </td>
                     <td className="px-4 py-2.5 text-xs text-fg-muted max-w-60 truncate">{c.next_action ?? c.needs_human_reason ?? "—"}</td>
                     <td className="px-4 py-2.5 text-xs text-fg-muted whitespace-nowrap">{ago(c.last_message_at ?? c.updated_at, locale)}</td>
                   </tr>

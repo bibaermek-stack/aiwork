@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { get, post, qs } from "../api";
+import { DeadlineChip } from "../components/DeadlineChip";
 import { OutboxStateChip } from "../components/StatusChip";
 import { useToast } from "../components/toast";
 import { AutoTextarea, Button, Card, Chip, Confirm, Empty, Input, Tabs } from "../components/ui";
@@ -61,6 +62,7 @@ function OutboxCard({ row, go, onChanged }: { row: OutboxRow; go: (to: string) =
           <span className="text-sm text-fg">{label("kind", row.kind)}</span>
           <span className="text-xs text-fg-muted">{row.channel}{row.recipient ? ` → ${row.recipient}` : ""}</span>
           {row.dry_run && <Chip tone="neutral">dry-run</Chip>}
+          {row.reply_deadline && row.channel === "KASPI" && <DeadlineChip d={row.reply_deadline} />}
         </div>
         <div className="flex items-center gap-2 text-xs text-fg-faint">
           {row.candidate_id && <button type="button" className="underline-offset-2 hover:underline" onClick={() => go(`/candidates/${row.candidate_id}`)}>#{row.candidate_id}</button>}

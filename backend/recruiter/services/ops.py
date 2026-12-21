@@ -16,11 +16,13 @@ from sqlalchemy.orm import Session
 
 from ..actors import Actor
 from ..app import AppContext
+from ..config import Settings
 from ..enums import CandidateStatus, Channel, OutboxKind, OutboxState
 from ..kb import service as kb
 from ..models import Candidate, Interview, KnowledgeEntry, Message, Outbox
 from ..safety import normalize_phone, redact_secrets
 from . import candidates as cand_svc
+from . import deadlines
 from . import messages as msg_svc
 from .audit import audit
 
@@ -99,8 +101,18 @@ def kb_view(e: KnowledgeEntry) -> dict[str, Any]:
 # ------------------------------------------------------------------------------------------ candidates
 
 
+def _with_deadlines(s: Session, cfg: Settings | None, rows: list[Candidate], mask: bool) -> list[dict[str, Any]]:
+    views = [candidate_view(c, mask=mask) for c in rows]
+    if cfg is not None:
+        found = deadlines.compute_many(s, cfg, rows)
+        for v in views:
+            d = found.get(v["candidate_id"])
+            v["reply_deadline"] = d.view() if d else None
+    return views
+
+
 def list_candidates(s: Session, *, status: str | None = None, q: str | None = None, limit: int = 50, offset: int = 0,
-                    mask: bool = False) -> dict[str, Any]:
+                    mask: bool = False, cfg: Settings | None = None) -> dict[str, Any]:
     """Text search is done in Python: SQLite's LOWER()/LIKE only fold ASCII, which breaks Cyrillic/Kazakh names."""
     limit = max(1, min(int(limit), 200))
     cond = [Candidate.merged_into.is_(None), Candidate.anonymized.is_(False)]
@@ -109,8 +121,8 @@ def list_candidates(s: Session, *, status: str | None = None, q: str | None = No
     base = select(Candidate).where(*cond).order_by(Candidate.updated_at.desc())
     if not (q and q.strip()):
         total = s.scalar(select(func.count()).select_from(Candidate).where(*cond)) or 0
-        rows = s.scalars(base.limit(limit).offset(offset))
-        return {"total": total, "items": [candidate_view(c, mask=mask) for c in rows]}
+        rows = list(s.scalars(base.limit(limit).offset(offset)))
+        return {"total": total, "items": _with_deadlines(s, cfg, rows, mask)}
     needle = q.strip().casefold()
     digits = re.sub(r"\D", "", q)
     hits = []
@@ -118,7 +130,7 @@ def list_candidates(s: Session, *, status: str | None = None, q: str | None = No
         hay = " ".join(x for x in (c.full_name, c.city, c.candidate_id, c.kaspi_external_id) if x).casefold()
         if needle in hay or (len(digits) >= 4 and c.phone_e164 and digits in c.phone_e164):
             hits.append(c)
-    return {"total": len(hits), "items": [candidate_view(c, mask=mask) for c in hits[offset:offset + limit]]}
+    return {"total": len(hits), "items": _with_deadlines(s, cfg, hits[offset:offset + limit], mask)}
 
 
 def new_candidates(s: Session, limit: int = 20, *, mask: bool = True) -> list[dict[str, Any]]:
@@ -133,14 +145,14 @@ def new_candidates(s: Session, limit: int = 20, *, mask: bool = True) -> list[di
     return [candidate_view(c, mask=mask) for c in rows]
 
 
-def candidate_detail(s: Session, cid: str, *, mask: bool = False) -> dict[str, Any]:
+def candidate_detail(s: Session, cid: str, *, mask: bool = False, cfg: Settings | None = None) -> dict[str, Any]:
     c = cand_svc.require(s, cid)
     msgs = msg_svc.history(s, cid, limit=100)
     out = list(s.scalars(select(Outbox).where(Outbox.candidate_id == cid).order_by(Outbox.id.desc()).limit(50)))
     ivs = list(s.scalars(select(Interview).where(Interview.candidate_id == cid).order_by(Interview.scheduled_at.desc())))
     dups = cand_svc.open_duplicate_flags(s, cid)
     return {
-        "candidate": candidate_view(c, mask=mask),
+        "candidate": _with_deadlines(s, cfg, [c], mask)[0],
         "messages": [message_view(m, untrusted=mask) for m in msgs],
         "outbox": [outbox_view(o, mask=mask) for o in out],
         "interviews": [interview_view(i) for i in ivs],
@@ -185,11 +197,20 @@ def create_draft(app: AppContext, s: Session, cid: str, text: str, actor: Actor,
 # ------------------------------------------------------------------------------------------ outbox lists
 
 
-def list_outbox(s: Session, states: list[str] | None = None, limit: int = 100) -> list[dict[str, Any]]:
+def list_outbox(s: Session, states: list[str] | None = None, limit: int = 100, cfg: Settings | None = None) -> list[dict[str, Any]]:
     q = select(Outbox).order_by(Outbox.id.desc()).limit(max(1, min(limit, 300)))
     if states:
         q = q.where(Outbox.state.in_(states))
-    return [outbox_view(o) for o in s.scalars(q)]
+    rows = list(s.scalars(q))
+    views = [outbox_view(o) for o in rows]
+    if cfg is not None:
+        ids = {o.candidate_id for o in rows if o.candidate_id}
+        cands = list(s.scalars(select(Candidate).where(Candidate.candidate_id.in_(ids)))) if ids else []
+        found = deadlines.compute_many(s, cfg, cands)
+        for v in views:
+            d = found.get(v["candidate_id"]) if v["candidate_id"] else None
+            v["reply_deadline"] = d.view() if d else None
+    return views
 
 
 # ------------------------------------------------------------------------------------------ KB

@@ -36,6 +36,8 @@
 
 > Егер Kaspi жазбаша рұқсат берсе, `AndroidUiKaspiAdapter` жазуға болады (ADB + UIAutomator2, қаржылық экрандарға қатаң тыйым салатын allowlist-пен). Қазір ол кодта **жоқ**.
 
+**Жауап мерзімі (қолданушы сұрауымен қосымша зерттелді).** Жаңалық көзіне сәйкес ([finratings.kz](https://finratings.kz/news/13360-kaspi-zapustil-taimer-dlia-rabotodatelei/)) Kaspi Работа жұмыс берушіге кандидат жауап бергеннен кейін **48 сағат** жауап беру таймерін енгізген. Бұл мән **тек сол жаңалықтан**: Kaspi-дің өз анықтамасында (guide.kaspi.kz) табылмады, нақты талаптар (таймер қашан басталады/тоқтайды, мерзім өткенде не болады) расталмаған және өзгеруі мүмкін. Сондықтан жүйедегі таймер — **болжам** (`KASPI_REPLY_DEADLINE_HOURS`), оператор оны Kaspi қолданбасындағы санауышпен сәйкестендіреді. Қайта іздегенде жария API/webhook/e-mail хабарландыру табылмады — Kaspi-ге ресми сұрау жіберу ең сенімді жол.
+
 Ескерту: Kaspi хабарландыру беттерінде («Яндекс Еда Курьер» хабарландырулары) көптеген жариялаушы WhatsApp-қа жазуды сұрайды, кейбірі сөмке үшін залог сұрайды — бұл алаяқтық белгісі болуы мүмкін. Сондықтан бот **ешқашан залог/төлем сұрамайды**, ал кандидат залог туралы жазса — адамға бағыттайды.
 
 ## 2. WhatsApp
@@ -99,6 +101,7 @@
 - Kaspi Гид — Работа: https://guide.kaspi.kz/client/ru/jumys
 - Kaspi Гид — жұмыс беруші: https://guide.kaspi.kz/client/ru/jumys/hirer
 - Kaspi Гид — қызметкер іздеу: https://guide.kaspi.kz/client/ru/jumys/hirer/employee-search
+- finratings.kz — Kaspi жұмыс берушілерге таймер енгізді (48 сағат; екінші көз, расталмаған): https://finratings.kz/news/13360-kaspi-zapustil-taimer-dlia-rabotodatelei/
 - Meta — WhatsApp баға: https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
 - TechCrunch — WhatsApp AI чатбот саясаты: https://techcrunch.com/2025/10/18/whatssapp-changes-its-terms-to-bar-general-purpose-chatbots-from-its-platform/
 - n8n лицензиясы: https://docs.n8n.io/sustainable-use-license/

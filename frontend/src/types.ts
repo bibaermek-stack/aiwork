@@ -17,6 +17,18 @@ export type Mode = "MANUAL" | "SEMI_AUTO" | "AUTO";
 export type SystemState = "RUNNING" | "PAUSED" | "STOPPED";
 export type Channel = "KASPI" | "WHATSAPP" | "MANUAL";
 
+/** Estimated Kaspi "reply within N hours" timer (Kaspi has no API to read the real one). */
+export type DeadlineLevel = "ok" | "soon" | "urgent" | "overdue";
+
+export interface ReplyDeadline {
+  started_at: string;
+  due_at: string;
+  hours_left: number;
+  level: DeadlineLevel;
+  /** received = first message we saw, event = Kaspi timestamp, operator = synced with the Kaspi app. */
+  source: "received" | "event" | "operator";
+}
+
 export interface Candidate {
   candidate_id: string;
   full_name: string | null;
@@ -42,6 +54,7 @@ export interface Candidate {
   followup_count: number;
   created_at: string | null;
   updated_at: string | null;
+  reply_deadline?: ReplyDeadline | null;
 }
 
 export interface Message {
@@ -80,6 +93,7 @@ export interface OutboxRow {
   created_at: string | null;
   updated_at: string | null;
   sent_at: string | null;
+  reply_deadline?: ReplyDeadline | null;
 }
 
 export interface Interview {
@@ -132,12 +146,28 @@ export interface Overview {
     whatsapp_transmits_externally: boolean;
   };
   pending: PendingItem[];
+  deadlines?: DeadlineSummary;
   alerts: { id: number; key: string; level: string; message: string; created_at: string | null }[];
+}
+
+export interface DeadlineItem extends ReplyDeadline {
+  candidate_id: string;
+  full_name: string | null;
+  city: string | null;
+  status: CandidateStatus;
+}
+
+export interface DeadlineSummary {
+  window_hours: number;
+  counts: Record<DeadlineLevel, number>;
+  items: DeadlineItem[];
 }
 
 export interface PendingItem {
   type: string;
   priority: number;
+  level?: DeadlineLevel;
+  hours_left?: number;
   title: string;
   created_at: string | null;
   candidate_id?: string;

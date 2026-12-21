@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { get, post } from "../api";
+import { DeadlineChip } from "../components/DeadlineChip";
 import { Button, Card, Chip, Empty, Stat } from "../components/ui";
 import { useToast } from "../components/toast";
 import { ago, pct, shortTime } from "../format";
@@ -63,6 +64,34 @@ export function Overview({ ov, go }: { ov: Polled<OverviewT>; go: (to: string) =
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-5">
+          {/* Kaspi first-reply timer: most urgent first (the backend sorts by hours left) */}
+          <Card title={t("dl_title")}
+            actions={o.deadlines ? (
+              <>
+                {o.deadlines.counts.overdue > 0 && <Chip tone="crit">{t("dl_overdue")}: {o.deadlines.counts.overdue}</Chip>}
+                {o.deadlines.counts.urgent > 0 && <Chip tone="serious">{label("deadline", "urgent")}: {o.deadlines.counts.urgent}</Chip>}
+                <Chip tone={o.deadlines.items.length ? "neutral" : "good"}>{o.deadlines.items.length}</Chip>
+              </>
+            ) : undefined}>
+            <p className="mb-3 text-xs text-fg-muted">{t("dl_explainer", { n: o.deadlines?.window_hours ?? 48 })}</p>
+            {!o.deadlines || o.deadlines.items.length === 0 ? <Empty>{t("dl_none")}</Empty> : (
+              <ul className="divide-y divide-line" data-testid="deadline-list">
+                {o.deadlines.items.slice(0, 8).map((d) => (
+                  <li key={d.candidate_id}>
+                    <button type="button" onClick={() => go(`/candidates/${d.candidate_id}`)}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 -mx-2 text-left hover:bg-raised/60">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm text-fg">{d.full_name ?? t("no_name")}</span>
+                        <span className="block truncate text-xs text-fg-faint">{d.city ?? "—"} · {label("status", d.status)}</span>
+                      </span>
+                      <DeadlineChip d={d} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
           {/* attention queue */}
           <Card title={t("needs_attention")} actions={<Chip tone={o.pending.length ? "warn" : "good"}>{o.pending.length}</Chip>}>
             {o.pending.length === 0 ? <Empty>{t("nothing_pending")}</Empty> : (

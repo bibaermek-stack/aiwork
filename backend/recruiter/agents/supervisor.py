@@ -14,7 +14,7 @@ from ..enums import CandidateStatus, Channel, OutboxKind, OutboxState
 from ..kb import scripts
 from ..kb import service as kb
 from ..models import Candidate, Outbox, utcnow
-from ..services import interviews, stats
+from ..services import deadlines, interviews, stats
 from ..services import outbox as outbox_svc
 from ..services import tasks as task_svc
 from ..services.delivery import notify
@@ -68,6 +68,20 @@ class SupervisorAgent:
                     if pending is None:
                         report["unanswered"] = report.get("unanswered", 0) + 1
                         alerts.append((f"unanswered:{c.candidate_id}", f"{c.full_name or c.candidate_id} is waiting for an answer > 30 min", "warning"))
+            # Kaspi reply deadline: one alert per candidate and level (soon -> urgent -> overdue), never repeated
+            for c, d in deadlines.awaiting(s, cfg, now):
+                if d.level == "ok":
+                    continue
+                key = f"reply-deadline:{c.candidate_id}:{d.level}"
+                if not deadlines.alert_once(s, key):
+                    continue
+                report[f"deadline_{d.level}"] = report.get(f"deadline_{d.level}", 0) + 1
+                who = c.full_name or c.candidate_id
+                text = (f"Kaspi reply deadline passed for {who}: answer in the Kaspi chat as soon as possible"
+                        if d.level == "overdue" else
+                        f"Kaspi reply deadline: {who} has about {max(d.hours_left, 0):.0f} h left to get a first answer"
+                        + ("" if d.source == "operator" else " (estimate: sync it with the countdown in the Kaspi app)"))
+                alerts.append((key, text, "warning" if d.level == "soon" else "error"))
             # approvals waiting too long
             old = s.scalar(select(Outbox.id).where(Outbox.state == OutboxState.PENDING_APPROVAL.value, Outbox.created_at < now - timedelta(hours=2)).limit(1))
             if old is not None:
@@ -146,5 +160,5 @@ class SupervisorAgent:
 
     def pending_tasks(self) -> list[dict[str, object]]:
         with self.app.db.session() as s:
-            return stats.pending_tasks(s)
+            return stats.pending_tasks(s, cfg=self.app.settings)
 

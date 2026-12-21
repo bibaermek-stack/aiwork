@@ -369,7 +369,7 @@ def build_server(ctx: AppContext | None = None) -> MCPServer:
     def get_pending_tasks(limit: int = Field(50, ge=1, le=200)) -> PendingOut:
         """Everything waiting for a human: unknown deliveries, reviews, approvals, manual sends, KB gaps ..."""
         with ctx.db.session() as s:
-            items = stats.pending_tasks(s, limit)
+            items = stats.pending_tasks(s, limit, ctx.settings)
         clean = [{k: (ops.iso(v) if hasattr(v, "isoformat") else v) for k, v in i.items()} for i in items]
         return PendingOut(count=len(clean), tasks=clean)
 

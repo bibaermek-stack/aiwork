@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { get, post } from "../api";
+import { DeadlineChip } from "../components/DeadlineChip";
 import { CandidateStatusChip, OutboxStateChip } from "../components/StatusChip";
 import { useToast } from "../components/toast";
 import { Button, Card, Chip, Confirm, Empty, Field, Input, KV, Select, Textarea } from "../components/ui";
-import { ago, dateTime, toLocalInput } from "../format";
+import { ago, dateTime, parseIso, toLocalInput } from "../format";
 import { usePoll } from "../hooks";
 import { useI18n } from "../i18n";
 import { CANDIDATE_STATUSES } from "../types";
-import type { Candidate, CandidateDetail as Detail, CandidateStatus, DuplicatePair } from "../types";
+import type { Candidate, CandidateDetail as Detail, CandidateStatus, DuplicatePair, ReplyDeadline } from "../types";
 import { InboundModal } from "./Candidates";
 
 const SETTABLE: CandidateStatus[] = CANDIDATE_STATUSES.filter((s) => s !== "REGISTERED" && s !== "SUPERVISOR_NOTIFIED");
@@ -42,6 +43,7 @@ export function CandidateDetail({ id, go }: { id: string; go: (to: string) => vo
           <h1 className="mt-3 text-xl font-semibold">{c.full_name ?? t("no_name")}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
             <CandidateStatusChip status={c.status} />
+            {c.reply_deadline && <DeadlineChip d={c.reply_deadline} />}
             {c.city && <span>{c.city}</span>}
             {c.phone && <span className="tabular">{c.phone}</span>}
             <span className="text-fg-faint">#{c.candidate_id}</span>
@@ -124,6 +126,8 @@ export function CandidateDetail({ id, go }: { id: string; go: (to: string) => vo
         </div>
 
         <div className="space-y-4">
+          {c.reply_deadline && <KaspiTimerCard id={id} d={c.reply_deadline} onDone={d.reload} />}
+
           <Card title={t("registration")}>
             <div className="mb-3 flex items-center gap-2">
               <Chip tone={confirmed ? "good" : hasClaim ? "warn" : "neutral"}>{label("reg", c.registration_status)}</Chip>
@@ -237,5 +241,33 @@ function DuplicateBox({ id, pairs, onDone, go }: { id: string; pairs: DuplicateP
           onConfirm={async () => { const m = merge; setMerge(null); await run(() => post(`/api/duplicates/merge?keep_id=${encodeURIComponent(m.keep)}&drop_id=${encodeURIComponent(m.drop)}`), t("done")); onDone(); }} />
       )}
     </div>
+  );
+}
+
+/** The operator copies the remaining time from the Kaspi app: our own number is only an estimate. */
+function KaspiTimerCard({ id, d, onDone }: { id: string; d: ReplyDeadline; onDone: () => void }) {
+  const { t, locale } = useI18n();
+  const { run } = useToast();
+  const [hours, setHours] = useState("");
+  // The window is whatever the backend is configured with (KASPI_REPLY_DEADLINE_HOURS): derive it, don't hard-code 48.
+  const max = Math.round(((parseIso(d.due_at)?.getTime() ?? 0) - (parseIso(d.started_at)?.getTime() ?? 0)) / 36e5);
+  const value = Number(hours.replace(",", "."));
+  const valid = hours.trim() !== "" && Number.isFinite(value) && value >= 0 && value <= max;
+  const submit = async () => {
+    const r = await run(() => post(`/api/candidates/${encodeURIComponent(id)}/kaspi-timer`, { hours_left: value }), t("dl_synced_ok"));
+    if (r) { setHours(""); onDone(); }
+  };
+  return (
+    <Card title={t("dl_sync_title")} actions={<DeadlineChip d={d} />}>
+      <p className="mb-3 text-xs text-fg-muted">{t("dl_sync_hint", { max })}</p>
+      <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+        <Field label={t("dl_sync_label")}>
+          {(i) => <Input id={i} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="36.5" />}
+        </Field>
+        <Button variant="primary" disabled={!valid} onClick={submit}>{t("dl_sync_button")}</Button>
+      </div>
+      <p className="mt-2 text-xs text-fg-faint">{t(d.source === "operator" ? "dl_tip_synced" : "dl_tip_estimate", { start: dateTime(d.started_at, locale), due: dateTime(d.due_at, locale) })}</p>
+      <p className="mt-1 text-xs text-fg-faint">{t("dl_answered_note")}</p>
+    </Card>
   );
 }

@@ -31,6 +31,11 @@ class Settings(BaseSettings):
 
     # ---- integrations ----
     kaspi_adapter: Literal["mock", "manual"] = "manual"
+    # Kaspi gives the employer a limited time to answer a candidate's response (reported: 48 h; verify in the app).
+    # We cannot read Kaspi's timer, so this is an estimate that the operator can sync with the app's countdown.
+    kaspi_reply_deadline_hours: float = 48.0
+    kaspi_deadline_warn_hours: float = 12.0  # "soon": alert when this many hours are left
+    kaspi_deadline_urgent_hours: float = 4.0  # "urgent": second alert
     whatsapp_provider: Literal["mock", "click_to_chat", "cloud_api"] = "mock"
     # Two-key arming: nothing leaves the machine unless BOTH this flag AND the dashboard "Live" toggle are on.
     allow_live_sending: bool = False

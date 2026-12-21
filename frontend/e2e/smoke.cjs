@@ -59,6 +59,9 @@ async function api(path, init = {}) {
   await page.waitForSelector("text=Шолу", { timeout: 10000 });
   check("overview shows KPI tiles", await appears(page, "text=Барлық кандидат"));
   check("dry-run is visible in the header (no real sending)", await appears(page, "text=dry-run"));
+  // Kaspi 48h reply timer: every seeded candidate wrote to us and nobody answered yet, so all are on the list
+  check("overview lists candidates waiting for a first Kaspi reply", await appears(page, "[data-testid=deadline-list] li"));
+  check("the timer says it is an estimate (we cannot read Kaspi's real timer)", await appears(page, "[data-testid=deadline-list] >> text=болжам"));
 
   // ---- hostile candidate text is inert ---------------------------------------------------------------------------------
   await nav("Кандидаттар").click();
@@ -71,6 +74,23 @@ async function api(path, init = {}) {
   check("script/img payload from a candidate does not execute", xss.flag === undefined && xss.img === 0 && xss.scripts === 0, JSON.stringify(xss));
   check("payload is shown as plain text", await appears(page, "text=<img src=x"));
   check("candidate text is labelled untrusted", await appears(page, "text=сенімсіз"));
+
+  // ---- Kaspi timer: the operator syncs the estimate with the countdown in the Kaspi app ------------------------------------
+  const hacker = (await api("/api/candidates?q=" + encodeURIComponent("Хакер"))).items[0];
+  check("a fresh candidate starts as an estimate", hacker && hacker.reply_deadline && hacker.reply_deadline.source !== "operator", JSON.stringify(hacker && hacker.reply_deadline));
+  check("candidate page offers to sync the timer with the Kaspi app", await appears(page, "text=Санауышты Kaspi қолданбасымен сәйкестендіру"));
+  await page.getByLabel("Қалған сағат").fill("100"); // more than the window: the button stays disabled
+  check("sync button is disabled for a value above the window", await page.getByRole("button", { name: "Сәйкестендіру" }).isDisabled());
+  await page.getByLabel("Қалған сағат").fill("10.5");
+  await page.getByRole("button", { name: "Сәйкестендіру" }).click();
+  await page.waitForFunction(async ([id, tok]) => {
+    const r = await fetch("/api/candidates/" + id, { headers: { Authorization: `Bearer ${tok}` } });
+    const j = await r.json();
+    return j.candidate.reply_deadline && j.candidate.reply_deadline.source === "operator";
+  }, [hacker.candidate_id, TOKEN], { timeout: 8000 }).catch(() => {});
+  const synced = (await api("/api/candidates/" + hacker.candidate_id)).candidate.reply_deadline;
+  check("syncing from the UI stores the operator's value", synced && synced.source === "operator" && Math.abs(synced.hours_left - 10.5) < 0.1, JSON.stringify(synced));
+  check("the synced timer is shown without the 'estimate' wording on the candidate header", await appears(page, "text=Оператор Kaspi қолданбасындағы санауышпен сәйкестендірді"));
 
   // ---- approvals: a human approves one draft -----------------------------------------------------------------------------
   await nav("Бекіту").click();

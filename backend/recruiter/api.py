@@ -46,7 +46,7 @@ from .models import Candidate, Supervisor
 from .services import alerts as alert_svc
 from .services import audit as audit_svc
 from .services import candidates as cand_svc
-from .services import delivery, health, interviews, ops, pipeline, stats, supervisors
+from .services import deadlines, delivery, health, interviews, ops, pipeline, stats, supervisors
 from .services import outbox as outbox_svc
 from .services import tasks as task_svc
 from .services.pipeline import InvalidTransition
@@ -74,6 +74,10 @@ class InboxIn(BaseModel):
     name: str | None = Field(None, max_length=200)
     phone: str | None = Field(None, max_length=40)
     city: str | None = Field(None, max_length=100)
+
+
+class KaspiTimerIn(BaseModel):
+    hours_left: float = Field(..., ge=0, le=720, description="Hours left according to the countdown in the Kaspi app")
 
 
 class StatusIn(BaseModel):
@@ -263,7 +267,8 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
                     "kaspi": ctx.kaspi.name, "whatsapp": ctx.whatsapp.name,
                     "whatsapp_transmits_externally": ctx.whatsapp.transmits_externally,
                 },
-                "pending": stats.pending_tasks(s, 30),
+                "pending": stats.pending_tasks(s, 30, cfg),
+                "deadlines": deadlines.summary(s, cfg, limit=20),
                 "alerts": [{"id": a.id, "key": a.key, "level": a.level, "message": a.message, "created_at": ops.iso(a.created_at)}
                            for a in alert_svc.open_alerts(s, 20)],
             }
@@ -277,7 +282,7 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
     @wrap
     def pending() -> list[dict[str, Any]]:
         with ctx.db.session() as s:
-            return [{**i, "created_at": ops.iso(i.get("created_at"))} for i in stats.pending_tasks(s, 200)]
+            return [{**i, "created_at": ops.iso(i.get("created_at"))} for i in stats.pending_tasks(s, 200, cfg)]
 
     @api.get("/api/health", dependencies=deps)
     @wrap
@@ -296,13 +301,13 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
     def list_candidates(status: str | None = None, q: str | None = None, limit: int = Query(50, ge=1, le=200),
                         offset: int = Query(0, ge=0)) -> dict[str, Any]:
         with ctx.db.session() as s:
-            return ops.list_candidates(s, status=status, q=q, limit=limit, offset=offset)
+            return ops.list_candidates(s, status=status, q=q, limit=limit, offset=offset, cfg=cfg)
 
     @api.get("/api/candidates/{cid}", dependencies=deps)
     @wrap
     def candidate(cid: str) -> dict[str, Any]:
         with ctx.db.session() as s:
-            return ops.candidate_detail(s, cid)
+            return ops.candidate_detail(s, cid, cfg=cfg)
 
     @api.post("/api/candidates", dependencies=deps)
     @wrap
@@ -311,6 +316,22 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
             res = cand_svc.upsert_candidate(s, actor, **body.model_dump())
             return {"created": res.created, "matched_by": res.matched_by, "warnings": res.warnings,
                     "duplicate_flags": [d.id for d in res.duplicate_flags], "candidate": ops.candidate_view(res.candidate)}
+
+    @api.get("/api/deadlines", dependencies=deps)
+    @wrap
+    def reply_deadlines(limit: int = Query(200, ge=1, le=500)) -> dict[str, Any]:
+        """Candidates still waiting for a first Kaspi reply, most urgent first (an ESTIMATE of Kaspi's own timer)."""
+        with ctx.db.session() as s:
+            return deadlines.summary(s, cfg, limit=limit)
+
+    @api.post("/api/candidates/{cid}/kaspi-timer", dependencies=deps)
+    @wrap
+    def sync_kaspi_timer(cid: str, body: KaspiTimerIn, actor: Actor = Depends(who)) -> dict[str, Any]:
+        """The operator copies the countdown shown in the Kaspi app, so our timer follows Kaspi's real one."""
+        with ctx.db.session() as s:
+            c = cand_svc.require(s, cid)
+            d = deadlines.set_remaining(s, cfg, c, body.hours_left, actor)
+            return {"candidate_id": cid, "reply_deadline": d.view()}
 
     @api.post("/api/inbox", dependencies=deps)
     @wrap
@@ -413,7 +434,7 @@ def create_api(ctx: AppContext | None = None, *, static_dir: Path | None = None)
         if state and not set(state) <= ops.ALLOWED_OUTBOX_STATES:
             raise ValueError("Unknown outbox state")
         with ctx.db.session() as s:
-            return ops.list_outbox(s, state, limit)
+            return ops.list_outbox(s, state, limit, cfg)
 
     @api.post("/api/outbox/{oid}/approve", dependencies=deps)
     @wrap

@@ -34,6 +34,7 @@ Supervisor Agent: тапсырма бөлу, watchdog, stats, alerts       Dashb
 | 6 | Dashboard | React+TS+Tailwind қара тема | `tsc` + `vite build` + Playwright скриншот |
 | 7 | Тесттер | 10 санат | Барлығы жасыл, `docs/TEST_REPORT.md` |
 | 8 | Орау | Docker, compose, `.env.example`, README, Windows нұсқаулығы, Claude Desktop конфигі, архитектура, 15+ ұсыныс | Құжаттар нақты орындалған командаларға сүйенеді |
+| 9 | Kaspi 48 сағ жауап таймері (қолданушы сұрауы) | `services/deadlines.py`, ескертулер, API, дашборд, `test_deadlines` | Таймер — болжам, оператор сәйкестендіреді; тесттер жасыл |
 
 ## Қолданушыдан рұқсат сұралатын әрекеттер (жасалмайды, әзірге)
 

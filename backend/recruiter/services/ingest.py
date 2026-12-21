@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from ..actors import agent
 from ..app import AppContext
 from ..integrations.base import InboundEvent
+from . import deadlines
 from .candidates import upsert_candidate
 from .delivery import notify
 from .messages import ingest_inbound
@@ -49,6 +50,7 @@ def ingest_events(app: AppContext, events: list[InboundEvent]) -> IngestResult:
                 if up.created:
                     res.new_candidates += 1
                 cand = up.candidate
+                deadlines.record_application(cand, at=ev.ts, given=ev.ts is not None)
                 if ev.text and ev.text != "(новая заявка)":
                     _msg, is_new = ingest_inbound(s, cand, text=ev.text, external_id=ev.external_id, created_at=ev.ts)
                     if is_new:

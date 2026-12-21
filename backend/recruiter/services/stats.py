@@ -7,9 +7,11 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import Settings
 from ..enums import CandidateStatus, Direction, InterviewStatus, OutboxState
 from ..kb import service as kb
 from ..models import Alert, Candidate, Heartbeat, Interview, Message, Outbox, Task, utcnow
+from . import deadlines
 from . import tasks as task_svc
 
 _SENT = [OutboxState.SENT.value, OutboxState.DELIVERED.value, OutboxState.READ.value]
@@ -75,7 +77,7 @@ def daily_statistics(s: Session, day: datetime | None = None) -> dict[str, objec
     }
 
 
-def pending_tasks(s: Session, limit: int = 100) -> list[dict[str, object]]:
+def pending_tasks(s: Session, limit: int = 100, cfg: Settings | None = None) -> list[dict[str, object]]:
     """Everything a human has to look at, most urgent first."""
     items: list[dict[str, object]] = []
     for o in s.scalars(select(Outbox).where(Outbox.state == OutboxState.UNKNOWN.value)):
@@ -112,6 +114,16 @@ def pending_tasks(s: Session, limit: int = 100) -> list[dict[str, object]]:
         items.append({"type": "mark_attendance", "priority": 4, "candidate_id": iv.candidate_id, "title": "Record interview attendance", "created_at": iv.scheduled_at})
     for t in s.scalars(select(Task).where(Task.state == "DEAD")):
         items.append({"type": "dead_task", "priority": 2, "task_id": t.id, "title": f"Task {t.type} failed permanently: {t.last_error}", "created_at": t.finished_at})
+    if cfg is not None:
+        for c, d in deadlines.awaiting(s, cfg):
+            if d.level == "ok":
+                continue
+            title = (f"{c.full_name or c.candidate_id}: Kaspi reply deadline PASSED — answer in the Kaspi chat now"
+                     if d.level == "overdue" else
+                     f"{c.full_name or c.candidate_id}: ~{d.hours_left:.0f} h left to give the first Kaspi answer")
+            items.append({"type": "reply_deadline", "priority": 1 if d.level in ("urgent", "overdue") else 2,
+                          "candidate_id": c.candidate_id, "title": title, "created_at": d.due_at,
+                          "level": d.level, "hours_left": round(d.hours_left, 2)})
     items.sort(key=lambda i: (i["priority"], str(i.get("created_at") or "")))
     return items[:limit]
 
